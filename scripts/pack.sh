@@ -168,6 +168,7 @@ CHAIN_ITP="${INPUT_CHAIN%.gro}.itp"
 cat > topol.top << EOF
 #include "martini_v3.0.0.itp"
 #include "martini_v3.0.0_ions_v1.itp"
+#include "martini_v3.0.0_solvents_v1.itp"
 #include "$CHAIN_ITP"
 
 [ system ]

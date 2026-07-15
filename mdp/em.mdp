@@ -1,13 +1,12 @@
 ; === Energy Minimization ===
 integrator      = steep
-emtol           = 100.0      ; 100 kJ/mol/nm
+emtol           = 1000.0      ; Stop when max force < 1000 kJ/mol/nm
 emstep          = 0.01
 nsteps          = 50000
 
-; === Neighbor searching ===
-cutoff-scheme   = group
-ns_type         = simple
-nstlist         = 10
+; === Neighbor searching (Verlet is mandatory in GROMACS 2020+) ===
+cutoff-scheme   = Verlet
+nstlist         = 10          ; Update neighbor list every 10 steps (safe for EM)
 
 ; === Electrostatics and VDW ===
 rcoulomb        = 1.1

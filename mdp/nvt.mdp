@@ -1,17 +1,16 @@
 ; === NVT Equilibration ===
-integrator      = md          
+integrator      = md
 dt              = 0.020       ; 20 fs
-nsteps          = 50000       ; 1 ns (50,000 * 0.020 ps)
+nsteps          = 50000       ; 1 ns
 
 ; === Output control ===
-nstxout         = 5000        
+nstxout         = 5000        ; Save coordinates every 100 ps
 nstvout         = 5000
-nstenergy       = 1000        
+nstenergy       = 1000        ; Save energies every 20 ps
 nstlog          = 1000
 
 ; === Neighbor searching ===
 cutoff-scheme   = Verlet
-ns_type         = grid
 nstlist         = 20
 verlet-buffer-tolerance = 0.005
 
@@ -26,12 +25,10 @@ epsilon-rf      = 15
 tcoupl          = v-rescale
 tc-grps         = System
 tau-t           = 1.0
-ref-t           = 313.15
+ref-t           = 298.15
 
-; === Pressure coupling ===
+; === Pressure coupling (Disabled for NVT) ===
 pcoupl          = no
 
 ; === Constraints ===
-constraints     = none       
-lincs-iter      = 2
-lincs-order     = 4
+constraints     = none
