@@ -1,0 +1,31 @@
+; ==============================================================================
+; Energy Minimization for Chitosan MARTINI CG (Implicit Solvent)
+; Steepest descent algorithm
+; ==============================================================================
+
+; Run control
+integrator      = steep           ; Steepest descent minimization
+emtol           = 100.0           ; Stop when max force < 100 kJ/mol/nm
+emstep          = 0.01            ; Initial step size (nm)
+nsteps          = 10000           ; Maximum number of steps
+
+; Neighbor searching
+cutoff-scheme   = Verlet
+nstlist         = 20              ; Update neighbor list every 20 steps
+ns_type         = grid
+
+; Electrostatics (Implicit solvent)
+coulombtype     = Reaction-Field
+rcoulomb        = 1.1             ; Cutoff (nm) - MARTINI standard
+epsilon_rf      = 80              ; Dielectric constant (water-like)
+epsilon_r       = 80
+
+; Van der Waals
+vdw-type        = cutoff
+rvdw            = 1.1             ; Cutoff (nm) - MARTINI standard
+
+; Periodic boundary conditions
+pbc             = xyz
+
+; Constraints (none for minimization)
+constraints     = none
