@@ -1,0 +1,37 @@
+; === NVT Equilibration ===
+integrator      = md          
+dt              = 0.020       ; 20 fs
+nsteps          = 50000       ; 1 ns (50,000 * 0.020 ps)
+
+; === Output control ===
+nstxout         = 5000        
+nstvout         = 5000
+nstenergy       = 1000        
+nstlog          = 1000
+
+; === Neighbor searching ===
+cutoff-scheme   = Verlet
+ns_type         = grid
+nstlist         = 20
+verlet-buffer-tolerance = 0.005
+
+; === Electrostatics and VDW ===
+rcoulomb        = 1.1
+rvdw            = 1.1
+coulombtype     = Reaction-Field
+epsilon-r       = 15
+epsilon-rf      = 15
+
+; === Temperature coupling ===
+tcoupl          = v-rescale
+tc-grps         = System
+tau-t           = 1.0
+ref-t           = 313.15
+
+; === Pressure coupling ===
+pcoupl          = no
+
+; === Constraints ===
+constraints     = none       
+lincs-iter      = 2
+lincs-order     = 4

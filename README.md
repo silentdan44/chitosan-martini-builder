@@ -11,12 +11,6 @@ Python tool for generating GROMACS topologies and coordinates of chitosan copoly
 Cambiaso et al., *Biomacromolecules* **2025**, 26(11), 7319-7330.  
 DOI: [10.1021/acs.biomac.5c00683](https://pubs.acs.org/doi/10.1021/acs.biomac.5c00683)
 
-### Current Implementation Scope
-
-This generator currently implements MARTINI 3 parameters for the **protonated glucosamine form (GlcN⁺)**, which is the dominant species under **acidic conditions (pH < 6.5, typically pH 4-6)**. This is the most commonly studied form in biological and pharmaceutical applications due to its water solubility and positive charge.
-
-Parameters for the **neutral glucosamine form (GlcN, pH > 6.5)** are available in the original publication (Cambiaso et al., 2025) but are not yet integrated into this tool. Future versions may include support for pH-dependent simulations.
-
 ## Dependencies & Installation
 
 [![Python 3.8+](https://img.shields.io/badge/python-3.8+-blue.svg)](https://www.python.org/downloads/)
@@ -35,27 +29,64 @@ pip install typer numpy
 >Note: The official **MARTINI 3** force field files must be available in your working directory or specified via the **GMXLIB** environment variable.
 ## Monomer Distribution Patterns
 Chitosan is a copolymer of glucosamine (GlcN⁺) and N-acetylglucosamine (GlcNAc). The spatial distribution of GlcNAc units significantly impacts the polymer's solubility, chain stiffness, and aggregation behavior. The generator supports the following distribution patterns:
-### Random Distribution (Default)
+### Randomly Distributed Acetyl Groups
 Mimics the statistical, random distribution of acetyl groups found in naturally derived or chemically deacetylated chitosan. This is the most realistic model for standard experimental chitosan samples.
 ```bash
-python generate_chain.py --total 100 --gnac 4 --dist random --output chitosan_random --seed 42
+python generate_chain.py \
+  --total 100 \
+  --gnac 20 \
+  --dist random \
+  --seed 42 \
+  --output chitosan_random_80DDA
 ```
-### Block (Clustered) Distribution
+**Result**: A 100-mer chain with 20% GlcNAc (Ac) and 80% protonated GlcN+ (Nh3), randomly distributed.
+### Block Copolymer Architecture
 Groups all GlcNAc monomers together in a single contiguous block (by default, at the C-terminus of the chain). This models regions of incomplete deacetylation or intentionally synthesized block copolymers.
 ```bash
-python generate_chain.py --total 100 --gnac 4 --dist block --output chitosan_block
+python generate_chain.py \
+  --total 100 \
+  --gnac 30 \
+  --dist block \
+  --seed 42 \
+  --output chitosan_block_70DDA
 ```
-### Uniform (Periodic) Distribution
+**Result**: A chain where all 30 GlcNAc (Ac) monomers are clustered at the end of the chain, creating a distinct hydrophobic block attached to a hydrophilic charged block.
+### Uniformly Spaced Acetyl Groups
 Spaces the GlcNAc monomers as evenly as possible throughout the polymer chain. This represents an idealized, perfectly controlled synthetic copolymer.
 ```bash
-python generate_chain.py --total 100 --gnac 4 --dist uniform --output chitosan_uniform
+python generate_chain.py \
+  --total 100 \
+  --gnac 10 \
+  --dist uniform \
+  --seed 42 \
+  --output chitosan_uniform_90DDA
 ```
-### Terminal (End-Capped) Distribution
-Places the GlcNAc monomers strictly at the reducing and/or non-reducing ends of the polymer chain. (Note: Achieved via the custom mode by specifying the first and last indices).
+**Result**: The 10 GlcNAc (Ac) monomers are distributed as evenly as possible across the 100-mer backbone.
+### Modeling pH Effects: Partial Deprotonation
+Chitosan is highly pH-sensitive. At higher pH, the amino groups lose their protons. You can explicitly define the number of neutral GlcN (Nh2) monomers alongside charged GlcN+ (Nh3) and acetylated GlcNAc (Ac).
 ```bash
-# Places GlcNAc at positions 0, 1 (start) and 84, 85 (end) [0-indexed]
-python generate_chain.py --total 100 --gnac 4 --dist custom --pos "0,1,84,85" --output chitosan_endcapped
+python generate_chain.py \
+  --total 100 \
+  --gnac 20 \
+  --nh2 40 \
+  --dist random \
+  --seed 42 \
+  --output chitosan_ph6_partial_deprotonated
 ```
+**Result**: A 100-mer with 20% Ac, 40% neutral GlcN (Nh2), and 40% charged GlcN+ (Nh3). This accurately models the loss of electrostatic repulsion at near-neutral pH.
+## Custom Positioning
+or advanced studies (e.g., specific binding sites, end-capping, or studying the effect of a single defect), you can define the exact 0-indexed positions of both acetyl and neutral groups.
+```bash
+python generate_chain.py \
+  --total 50 \
+  --gnac 2 \
+  --nh2 2 \
+  --dist custom \
+  --pos-ac "0,49" \
+  --pos-nh2 "10,20" \
+  --output chitosan_custom_defects
+```
+**Result**: A 50-mer where acetyl groups are strictly placed at the very ends of the chain (indices 0 and 49), and neutral GlcN groups are placed exactly at indices 10 and 20. All other monomers default to charged GlcN+ (Nh3).
 ## Build the Multi-Chain System
 Pack 10 chains into an 18 nm box with counterions:
 ```bash

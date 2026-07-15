@@ -24,6 +24,8 @@ Icon\r
 *.tpr
 *.itp
 *.top
+mdout.mdp
+*.txt
 
 *.edr
 *.log

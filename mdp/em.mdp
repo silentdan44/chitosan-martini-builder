@@ -1,0 +1,21 @@
+; === Energy Minimization ===
+integrator      = steep
+emtol           = 100.0      ; 100 kJ/mol/nm
+emstep          = 0.01
+nsteps          = 50000
+
+; === Neighbor searching ===
+cutoff-scheme   = group
+ns_type         = simple
+nstlist         = 10
+
+; === Electrostatics and VDW ===
+rcoulomb        = 1.1
+rvdw            = 1.1
+coulombtype     = Reaction-Field
+epsilon-r       = 15
+epsilon-rf      = 15
+
+; === System ===
+pbc             = xyz
+constraints     = none

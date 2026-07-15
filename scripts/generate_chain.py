@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """
 Generate MARTINI CG topology and coordinates for chitosan copolymers.
+Supports three monomer types: Ac (GlcNAc), Nh3 (GlcN+), Nh2 (GlcN neutral).
 Optimized for generating a single chain to be replicated via gmx insert-molecules.
 """
 
@@ -11,7 +12,7 @@ import numpy as np
 import typer
 
 app = typer.Typer(
-    help="Generate MARTINI CG topology and coordinates for chitosan copolymers.",
+    help="Generate MARTINI CG topology and coordinates for chitosan copolymers with three monomer types.",
     add_completion=False,
 )
 
@@ -22,28 +23,57 @@ ModelParams = Dict[str, ParamDict]
 def create_sequence(
     n_total: int,
     n_glcnac: int,
+    n_glcn_neutral: int,
     distribution: str,
-    positions: Optional[List[int]] = None,
+    positions_ac: Optional[List[int]] = None,
+    positions_nh2: Optional[List[int]] = None,
 ) -> List[str]:
     """Create monomer sequence based on distribution pattern."""
     sequence: List[str] = ["Nh3"] * n_total
 
-    if distribution == "custom" and positions is not None:
-        for pos in positions:
-            if 0 <= pos < n_total:
-                sequence[pos] = "Ac"
+    if distribution == "custom":
+        if positions_ac is not None:
+            for pos in positions_ac:
+                if 0 <= pos < n_total:
+                    sequence[pos] = "Ac"
+        if positions_nh2 is not None:
+            for pos in positions_nh2:
+                if 0 <= pos < n_total and sequence[pos] == "Nh3":
+                    sequence[pos] = "Nh2"
     elif distribution == "block":
+        # Block distribution: Ac at the end, Nh2 in the middle
         for i in range(n_glcnac):
             sequence[n_total - n_glcnac + i] = "Ac"
+        start_nh2 = n_total - n_glcnac - n_glcn_neutral
+        for i in range(n_glcn_neutral):
+            if start_nh2 + i >= 0:
+                sequence[start_nh2 + i] = "Nh2"
     elif distribution == "uniform":
-        spacing = n_total // n_glcnac
+        # Uniform distribution for Ac
+        spacing_ac = n_total // n_glcnac if n_glcnac > 0 else n_total
         for i in range(n_glcnac):
-            pos = (i + 1) * spacing - 1
-            sequence[pos] = "Ac"
+            pos = (i + 1) * spacing_ac - 1
+            if pos < n_total:
+                sequence[pos] = "Ac"
+        # Uniform distribution for Nh2
+        spacing_nh2 = n_total // n_glcn_neutral if n_glcn_neutral > 0 else n_total
+        for i in range(n_glcn_neutral):
+            pos = (i + 1) * spacing_nh2 - 1
+            if pos < n_total and sequence[pos] == "Nh3":
+                sequence[pos] = "Nh2"
     elif distribution == "random":
-        random_positions = random.sample(range(n_total), n_glcnac)
-        for pos in random_positions:
-            sequence[pos] = "Ac"
+        # Random distribution for Ac
+        if n_glcnac > 0:
+            random_positions_ac = random.sample(range(n_total), n_glcnac)
+            for pos in random_positions_ac:
+                sequence[pos] = "Ac"
+        # Random distribution for Nh2
+        if n_glcn_neutral > 0:
+            available_pos = [i for i in range(n_total) if sequence[i] == "Nh3"]
+            if len(available_pos) >= n_glcn_neutral:
+                random_positions_nh2 = random.sample(available_pos, n_glcn_neutral)
+                for pos in random_positions_nh2:
+                    sequence[pos] = "Nh2"
 
     return sequence
 
@@ -59,13 +89,17 @@ def get_bead_type(monomer_type: str, bead_name: str) -> Tuple[str, float]:
     elif bead_name == "D":
         if monomer_type == "Nh3":
             return "TQ5p", 1.0  # Protonated NH3+
+        elif monomer_type == "Nh2":
+            return "TN6d", 0.0  # Neutral NH2
         else:
             return "SP3d", 0.0  # Acetylated (neutral)
     return "XX", 0.0
 
 
-def get_parameters(monomer_type: str, param_name: str) -> float:
-    """Get parameters from Table 1 based on monomer type."""
+def get_parameters(monomer_type: str, param_name: str, next_monomer: Optional[str] = None) -> float:
+    """Get parameters from Table 1 based on monomer type and interface."""
+    
+    # Pure monomer parameters
     params: ModelParams = {
         "Nh3": {  # GlcN+ (protonated)
             "r1": 0.295,
@@ -87,6 +121,27 @@ def get_parameters(monomer_type: str, param_name: str) -> float:
             "k_BABA": 25.0,
             "phi_DCBA": 4.0,
             "k_DCBA": 320.0,
+        },
+        "Nh2": {  # GlcN (neutral, deprotonated)
+            "r1": 0.295,
+            "r2": 0.376,
+            "r3": 0.362,
+            "rAD": 0.234,
+            "kAD": 18000.0,
+            "r14": 0.32,
+            "k14": 18000.0,
+            "theta_ABA": 139.0,
+            "k_ABA": 265.0,
+            "theta_BAB": 146.0,
+            "k_BAB": 150.0,
+            "theta_CAD": 140.0,
+            "k_CAD": 450.0,
+            "Phi_ABAB": -20.0,
+            "k_ABAB": 6.0,
+            "Phi_BABA": 285.0,
+            "k_BABA": 1.5,
+            "phi_DCBA": 8.0,
+            "k_DCBA": 300.0,
         },
         "Ac": {  # GlcNAc (acetylated)
             "r1": 0.295,
@@ -110,7 +165,128 @@ def get_parameters(monomer_type: str, param_name: str) -> float:
             "k_DCBA": 320.0,
         },
     }
-    return params[monomer_type][param_name]
+    
+    # Mixed/interfacial parameters
+    mixed_params: Dict[str, ParamDict] = {
+        "Ac-Nh3": {
+            "rAD": [0.342, 0.225],
+            "kAD": [22000.0, 21000.0],
+            "r14": 0.33,
+            "k14": 22000.0,
+            "r2": [0.376, 0.378],
+            "theta_ABA": 139.0,
+            "k_ABA": 365.0,
+            "theta_BAB": 146.0,
+            "k_BAB": 210.0,
+            "theta_CAD": 152.0,
+            "k_CAD": 450.0,
+            "Phi_ABAB": 23.0,
+            "k_ABAB": [70.0, 35.0],
+            "Phi_BABA": 210.0,
+            "k_BABA": [50.0, 25.0],
+            "phi_DCBA": 4.0,
+            "k_DCBA": 320.0,
+        },
+        "Ac-Nh2": {
+            "rAD": [0.342, 0.234],
+            "kAD": [22000.0, 18000.0],
+            "r14": 0.325,
+            "k14": 20000.0,
+            "r2": 0.376,
+            "theta_ABA": 139.0,
+            "k_ABA": 365.0,
+            "theta_BAB": 146.0,
+            "k_BAB": 230.0,
+            "theta_CAD": 152.0,
+            "k_CAD": 450.0,
+            "Phi_ABAB": 23.0,
+            "k_ABAB": [70.0, 6.0],
+            "Phi_BABA": 210.0,
+            "k_BABA": [50.0, 1.5],
+            "phi_DCBA": [4.0, 8.0],
+            "k_DCBA": [320.0, 300.0],
+        },
+        "Nh3-Nh2": {
+            "rAD": [0.225, 0.234],
+            "kAD": [21000.0, 18000.0],
+            "r14": 0.325,
+            "k14": 20000.0,
+            "r2": 0.376,
+            "theta_ABA": 139.0,
+            "k_ABA": 265.0,
+            "theta_BAB": 146.0,
+            "k_BAB": 130.0,
+            "theta_CAD": 140.0,
+            "k_CAD": 450.0,
+            "Phi_ABAB": 23.0,
+            "k_ABAB": [35.0, 6.0],
+            "Phi_BABA": 210.0,
+            "k_BABA": [25.0, 1.5],
+            "phi_DCBA": [4.0, 8.0],
+            "k_DCBA": [320.0, 300.0],
+        },
+    }
+    
+    # Check if we need mixed parameters (for inter-monomer interactions)
+    if next_monomer is not None and monomer_type != next_monomer:
+        mixed_key = f"{monomer_type}-{next_monomer}"
+        if mixed_key in mixed_params and param_name in mixed_params[mixed_key]:
+            value = mixed_params[mixed_key][param_name]
+            # Return first value for list parameters (or handle as needed)
+            if isinstance(value, list):
+                return value[0]  # Use first value (current monomer)
+            return value
+    
+    # For intra-monomer parameters or when no next monomer specified
+    if param_name in params[monomer_type]:
+        return params[monomer_type][param_name]
+    
+    # Fallback to Ac parameters if not found
+    return params["Ac"][param_name]
+
+
+def get_interface_params(current: str, next_mono: str, param_name: str) -> float:
+    """Get parameters for interface between two different monomers."""
+    if current == next_mono:
+        return get_parameters(current, param_name)
+    
+    # Determine interface key
+    interface_key = f"{current}-{next_mono}"
+    reverse_key = f"{next_mono}-{current}"
+    
+    mixed_params: Dict[str, ParamDict] = {
+        "Ac-Nh3": {
+            "r14": 0.33, "k14": 22000.0,
+            "theta_ABA": 139.0, "k_ABA": 365.0,
+            "theta_BAB": 146.0, "k_BAB": 210.0,
+            "Phi_ABAB": 23.0, "k_ABAB": [70.0, 35.0],
+            "Phi_BABA": 210.0, "k_BABA": [50.0, 25.0],
+        },
+        "Ac-Nh2": {
+            "r14": 0.325, "k14": 20000.0,
+            "theta_ABA": 139.0, "k_ABA": 365.0,
+            "theta_BAB": 146.0, "k_BAB": 230.0,
+            "Phi_ABAB": 23.0, "k_ABAB": [70.0, 6.0],
+            "Phi_BABA": 210.0, "k_BABA": [50.0, 1.5],
+        },
+        "Nh3-Nh2": {
+            "r14": 0.325, "k14": 20000.0,
+            "theta_ABA": 139.0, "k_ABA": 265.0,
+            "theta_BAB": 146.0, "k_BAB": 130.0,
+            "Phi_ABAB": 23.0, "k_ABAB": [35.0, 6.0],
+            "Phi_BABA": 210.0, "k_BABA": [25.0, 1.5],
+        },
+    }
+    
+    key = interface_key if interface_key in mixed_params else reverse_key
+    if key in mixed_params and param_name in mixed_params[key]:
+        value = mixed_params[key][param_name]
+        if isinstance(value, list):
+            return value[0]
+        return value
+    
+    # Fallback
+    return get_parameters(current, param_name)
 
 
 def generate_copolymer_topology(sequence: List[str], output_file: str) -> None:
@@ -118,18 +294,15 @@ def generate_copolymer_topology(sequence: List[str], output_file: str) -> None:
     n_monomers = len(sequence)
 
     with open(output_file, "w") as f:
-        f.write(
-            "; =========================================================================\n"
-        )
+        f.write("; =========================================================================\n")
         f.write("; Chitosan copolymer topology (Single Chain)\n")
         f.write(f"; Total monomers: {n_monomers}\n")
         f.write(f"; GlcN+ (Nh3): {sequence.count('Nh3')}\n")
+        f.write(f"; GlcN neutral (Nh2): {sequence.count('Nh2')}\n")
         f.write(f"; GlcNAc (Ac): {sequence.count('Ac')}\n")
         f.write(f"; Total beads: {4 * n_monomers}\n")
-        f.write("; MARTINI CG parameters from article\n")
-        f.write(
-            "; =========================================================================\n\n"
-        )
+        f.write("; MARTINI CG parameters from article (Table 1)\n")
+        f.write("; =========================================================================\n\n")
 
         f.write("[ moleculetype ]\n")
         f.write("; name   nrexcl\n")
@@ -180,9 +353,12 @@ def generate_copolymer_topology(sequence: List[str], output_file: str) -> None:
         for i in range(n_monomers - 1):
             A_i = 4 * i + 1
             B_next = 4 * (i + 1) + 2
-            monomer_type = sequence[i]
+            current_mono = sequence[i]
+            next_mono = sequence[i + 1]
+            r14 = get_interface_params(current_mono, next_mono, "r14")
+            k14 = get_interface_params(current_mono, next_mono, "k14")
             f.write(
-                f"  {A_i:4d}  {B_next:4d}     1       {get_parameters(monomer_type, 'r14'):.3f}   {get_parameters(monomer_type, 'k14'):.0f}\n"
+                f"  {A_i:4d}  {B_next:4d}     1       {r14:.3f}   {k14:.0f}\n"
             )
 
         # ANGLES
@@ -201,14 +377,20 @@ def generate_copolymer_topology(sequence: List[str], output_file: str) -> None:
             base_idx_next = 4 * (i + 1)
             A_i, B_i = base_idx_i + 1, base_idx_i + 2
             A_next, B_next = base_idx_next + 1, base_idx_next + 2
+            current_mono = sequence[i]
+            next_mono = sequence[i + 1]
 
+            theta_ABA = get_interface_params(current_mono, next_mono, "theta_ABA")
+            k_ABA = get_interface_params(current_mono, next_mono, "k_ABA")
             f.write(
-                f"  {B_i:4d}  {A_i:4d}  {B_next:4d}    10       {get_parameters(sequence[i], 'theta_ABA'):.1f}   {get_parameters(sequence[i], 'k_ABA'):.0f}\n"
+                f"  {B_i:4d}  {A_i:4d}  {B_next:4d}    10       {theta_ABA:.1f}   {k_ABA:.0f}\n"
             )
-            if i < n_monomers - 1:
-                f.write(
-                    f"  {A_i:4d}  {B_next:4d}  {A_next:4d}    10       {get_parameters(sequence[i + 1], 'theta_BAB'):.1f}   {get_parameters(sequence[i + 1], 'k_BAB'):.0f}\n"
-                )
+            
+            theta_BAB = get_interface_params(current_mono, next_mono, "theta_BAB")
+            k_BAB = get_interface_params(current_mono, next_mono, "k_BAB")
+            f.write(
+                f"  {A_i:4d}  {B_next:4d}  {A_next:4d}    10       {theta_BAB:.1f}   {k_BAB:.0f}\n"
+            )
 
         # DIHEDRALS
         f.write("\n[ dihedrals ]\n")
@@ -230,12 +412,27 @@ def generate_copolymer_topology(sequence: List[str], output_file: str) -> None:
             A_i, B_i = base_idx_i + 1, base_idx_i + 2
             A_next, B_next = base_idx_next + 1, base_idx_next + 2
             B_next2 = base_idx_next2 + 2
+            current_mono = sequence[i]
+            next_mono = sequence[i + 1]
 
+            Phi_ABAB = get_interface_params(current_mono, next_mono, "Phi_ABAB")
+            k_ABAB_list = get_interface_params(current_mono, next_mono, "k_ABAB")
+            if isinstance(k_ABAB_list, list):
+                k_ABAB = k_ABAB_list[0]
+            else:
+                k_ABAB = k_ABAB_list
             f.write(
-                f"  {A_i:4d}  {B_next:4d}  {A_next:4d}  {B_next2:4d}     1       {get_parameters(sequence[i], 'Phi_ABAB'):.1f}   {get_parameters(sequence[i], 'k_ABAB'):.0f}   1\n"
+                f"  {A_i:4d}  {B_next:4d}  {A_next:4d}  {B_next2:4d}     1       {Phi_ABAB:.1f}   {k_ABAB:.1f}   1\n"
             )
+            
+            Phi_BABA = get_interface_params(current_mono, next_mono, "Phi_BABA")
+            k_BABA_list = get_interface_params(current_mono, next_mono, "k_BABA")
+            if isinstance(k_BABA_list, list):
+                k_BABA = k_BABA_list[0]
+            else:
+                k_BABA = k_BABA_list
             f.write(
-                f"  {B_i:4d}  {A_i:4d}  {B_next:4d}  {A_next:4d}     1       {get_parameters(sequence[i], 'Phi_BABA'):.1f}   {get_parameters(sequence[i], 'k_BABA'):.0f}   1\n"
+                f"  {B_i:4d}  {A_i:4d}  {B_next:4d}  {A_next:4d}     1       {Phi_BABA:.1f}   {k_BABA:.1f}   1\n"
             )
 
     typer.echo(f"✅ Topology saved to: {output_file}")
@@ -245,12 +442,12 @@ def generate_gro_coordinates(sequence: List[str], output_file: str) -> None:
     """Generate initial coordinates using random walk, centered in a cubic box."""
     n_monomers = len(sequence)
 
-    # Parameters for geometry
-    r1, r2, r3 = 0.295, 0.378, 0.362
-    rAD, r14 = 0.225, 0.33
+    # Use average parameters for initial geometry
+    r1, r2, r3 = 0.295, 0.377, 0.362
+    rAD, r14 = 0.267, 0.327
     theta_ABA_rad = np.radians(139.0)
     theta_BAB_rad = np.radians(146.0)
-    theta_CAD_rad = np.radians(140.0)
+    theta_CAD_rad = np.radians(144.0)
 
     positions = np.zeros((n_monomers, 4, 3))
 
@@ -357,7 +554,7 @@ def generate_gro_coordinates(sequence: List[str], output_file: str) -> None:
     box_size = max_dim * 2 + 4.0  # 2.0 nm padding on each side
 
     with open(output_file, "w") as f:
-        f.write("Chitosan copolymer MARTINI CG (single chain)\n")
+        f.write("Chitosan copolymer MARTINI CG (single chain, 3 monomer types)\n")
         f.write(f"{4 * n_monomers:5d}\n")
 
         for i, monomer_type in enumerate(sequence):
@@ -380,16 +577,22 @@ def print_sequence_info(sequence: List[str]) -> None:
     typer.echo("\n=== Monomer Sequence ===")
     typer.echo(f"Total length: {len(sequence)} monomers")
     typer.echo(f"GlcN+ (Nh3): {sequence.count('Nh3')}")
+    typer.echo(f"GlcN neutral (Nh2): {sequence.count('Nh2')}")
     typer.echo(f"GlcNAc (Ac): {sequence.count('Ac')}")
-    typer.echo(
-        f"Degree of deacetylation: {100 * sequence.count('Nh3') / len(sequence):.1f}%"
-    )
+    
+    total = len(sequence)
+    dda = 100 * (sequence.count('Nh3') + sequence.count('Nh2')) / total
+    typer.echo(f"Degree of deacetylation: {dda:.1f}%")
+    typer.echo(f"Fraction protonated: {100 * sequence.count('Nh3') / total:.1f}%")
+    typer.echo(f"Fraction neutral: {100 * sequence.count('Nh2') / total:.1f}%")
 
     gnac_positions = [i + 1 for i, m in enumerate(sequence) if m == "Ac"]
+    nh2_positions = [i + 1 for i, m in enumerate(sequence) if m == "Nh2"]
     typer.echo(f"\nGlcNAc positions (1-indexed): {gnac_positions}")
+    typer.echo(f"GlcN neutral positions (1-indexed): {nh2_positions}")
 
-    typer.echo("\nSequence (N=GlcN+, A=GlcNAc):")
-    seq_str = "".join(["N" if m == "Nh3" else "A" for m in sequence])
+    typer.echo("\nSequence (+=GlcN+, 0=GlcN, A=GlcNAc):")
+    seq_str = "".join(["+" if m == "Nh3" else "0" if m == "Nh2" else "A" for m in sequence])
     for i in range(0, len(seq_str), 50):
         typer.echo(
             f"  {i + 1:3d}-{min(i + 50, len(seq_str)):3d}: {seq_str[i : i + 50]}"
@@ -399,18 +602,27 @@ def print_sequence_info(sequence: List[str]) -> None:
 @app.command()
 def generate(
     total: int = typer.Option(86, "--total", "-n", help="Total number of monomers"),
-    gnac: int = typer.Option(4, "--gnac", "-g", help="Number of GlcNAc monomers"),
+    gnac: int = typer.Option(4, "--gnac", "-g", help="Number of GlcNAc (Ac) monomers"),
+    nh2: int = typer.Option(
+        0, "--nh2", "-N", help="Number of neutral GlcN (Nh2) monomers"
+    ),
     distribution: str = typer.Option(
         "random",
         "--dist",
         "-d",
         help="Distribution pattern: random, block, uniform, custom",
     ),
-    positions: Optional[str] = typer.Option(
+    positions_ac: Optional[str] = typer.Option(
         None,
-        "--pos",
+        "--pos-ac",
         "-p",
-        help="Comma-separated custom positions for GlcNAc (0-indexed, e.g., '10,30,50')",
+        help="Comma-separated custom positions for GlcNAc (0-indexed)",
+    ),
+    positions_nh2: Optional[str] = typer.Option(
+        None,
+        "--pos-nh2",
+        "-P",
+        help="Comma-separated custom positions for GlcN neutral (0-indexed)",
     ),
     output: str = typer.Option(
         "chitosan_chain", "--output", "-o", help="Output file prefix"
@@ -419,30 +631,53 @@ def generate(
         None, "--seed", "-s", help="Random seed for reproducibility"
     ),
 ) -> None:
-    """Generate MARTINI CG topology and coordinates for a single chitosan chain."""
+    """
+    Generate MARTINI CG topology and coordinates for a single chitosan chain.
+    
+    Supports three monomer types:
+    - Nh3: GlcN+ (protonated, charged)
+    - Nh2: GlcN (neutral, deprotonated)
+    - Ac: GlcNAc (acetylated)
+    """
     if seed is not None:
         random.seed(seed)
         np.random.seed(seed)
 
-    pos_list: Optional[List[int]] = None
-    if positions:
+    pos_ac_list: Optional[List[int]] = None
+    pos_nh2_list: Optional[List[int]] = None
+    
+    if positions_ac:
         try:
-            pos_list = [int(x.strip()) for x in positions.split(",")]
+            pos_ac_list = [int(x.strip()) for x in positions_ac.split(",")]
+        except ValueError:
+            typer.echo(
+                "❌ Error: Positions must be comma-separated integers.", err=True
+            )
+            raise typer.Exit(code=1)
+    
+    if positions_nh2:
+        try:
+            pos_nh2_list = [int(x.strip()) for x in positions_nh2.split(",")]
         except ValueError:
             typer.echo(
                 "❌ Error: Positions must be comma-separated integers.", err=True
             )
             raise typer.Exit(code=1)
 
-    if gnac > total:
-        typer.echo("❌ Error: Number of GlcNAc cannot exceed total monomers.", err=True)
+    if gnac + nh2 > total:
+        typer.echo(
+            "❌ Error: Number of GlcNAc + GlcN neutral cannot exceed total monomers.",
+            err=True,
+        )
         raise typer.Exit(code=1)
 
     sequence = create_sequence(
         n_total=total,
         n_glcnac=gnac,
+        n_glcn_neutral=nh2,
         distribution=distribution,
-        positions=pos_list,
+        positions_ac=pos_ac_list,
+        positions_nh2=pos_nh2_list,
     )
 
     print_sequence_info(sequence)
@@ -454,8 +689,6 @@ def generate(
 
     generate_copolymer_topology(sequence, f"{output}.itp")
     generate_gro_coordinates(sequence, f"{output}.gro")
-
-    typer.echo("\n🎉 Generation complete! Ready for gmx insert-molecules.")
 
 
 if __name__ == "__main__":
