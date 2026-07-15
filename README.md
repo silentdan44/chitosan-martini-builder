@@ -1,5 +1,9 @@
 # MARTINI CG Chitosan Polymer Generator
 
+![License](https://img.shields.io/badge/License-MIT-yellow.svg)
+![Python](https://img.shields.io/badge/Python-3.8+-blue.svg)
+![GROMACS](https://img.shields.io/badge/GROMACS-2023.x-green.svg)
+
 <div align="center">
   <img src="./assets/cg_b.png" alt="Chitosan Polymer MARTINI CG Representation" width="600"/>
   <p><em>Coarse-grained MARTINI representation of a chitosan copolymer chain (random coil conformation).</em></p>
@@ -12,9 +16,6 @@ Cambiaso et al., *Biomacromolecules* **2025**, 26(11), 7319-7330.
 DOI: [10.1021/acs.biomac.5c00683](https://pubs.acs.org/doi/10.1021/acs.biomac.5c00683)
 
 ## Dependencies & Installation
-
-[![Python 3.8+](https://img.shields.io/badge/python-3.8+-blue.svg)](https://www.python.org/downloads/)
-[![GROMACS](https://img.shields.io/badge/GROMACS-2020+-orange.svg)](https://www.gromacs.org/)
 
 To generate the topologies and run the subsequent molecular dynamics workflow, you will need **Python** and **GROMACS**.
 
