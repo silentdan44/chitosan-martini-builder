@@ -94,9 +94,9 @@ Pack 10 chains into an 18 nm box with counterions:
   --chains chitosan_chain.gro \
   --nchains 12 \
   --box 18.0 18.0 18.0 \
-  --nwater 0 \
+  --nwater 100 \
   --na 0 \
-  --ncl 0 \
+  --ncl 100 \
   --seed 42 \
   --output system
 ```
@@ -108,23 +108,15 @@ Pack 10 chains into an 18 nm box with counterions:
 </div>
 
 ## Simulation Parameters
-The mdp/ directory contains pre-configured GROMACS parameter files (.mdp) for running molecular dynamics simulations of chitosan in implicit solvent.
+The **mdp/** directory contains pre-configured GROMACS parameter files (**.mdp**) for running molecular dynamics simulations.
 
 ```bash
-gmx grompp -f mdp/em_impl.mdp -c system.gro -p topol.top -o em.tpr
-gmx mdrun -v -deffnm em
+gmx grompp -f mdp/em.mdp -c system.gro -p topol.top -o em.tpr -maxwarn 1
+gmx mdrun -deffnm em
 
-gmx grompp -f mdp/nvt_impl.mdp -c em.gro -p topol.top -o nvt.tpr
+gmx grompp -f mdp/nvt.mdp -c em.gro -r em.gro -p topol.top -o nvt.tpr -maxwarn 1
 gmx mdrun -deffnm nvt
+
+gmx grompp -f mdp/md.mdp -c nvt.gro -r nvt.gro -p topol.top -o md.tpr -maxwarn 1
+gmx mdrun -deffnm md
 ```
-### ⚠️ Methodological Note: Implicit vs. Explicit Solvent
-
-It is important to note that **these parameters were originally developed and rigorously validated for explicit solvent (MARTINI water) simulations.** 
-
-In this repository, we adapt these parameters for **implicit solvent** simulations by employing:
-- Reaction-field electrostatics with a high dielectric constant (`epsilon_r = 80`)
-- Langevin dynamics (`integrator = sd`, `bd-fric = 1.0`) to mimic solvent friction.
-
-While this is a common and practical adaptation in the coarse-grained community to significantly speed up simulations of large multi-chain systems, **this specific implicit-solvent setup remains formally unvalidated by the original authors.** 
-
-> **Recommendation:** Users are strongly encouraged to validate the aggregation behavior, chain dimensions (e.g., $R_g$), and structural properties of their specific systems against experimental data (e.g., SAXS) or explicit-solvent benchmarks before drawing definitive physical conclusions.
