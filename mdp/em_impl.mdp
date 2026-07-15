@@ -17,7 +17,7 @@ ns_type         = grid
 ; Electrostatics (Implicit solvent)
 coulombtype     = Reaction-Field
 rcoulomb        = 1.1             ; Cutoff (nm) - MARTINI standard
-epsilon_rf      = 80              ; Dielectric constant (water-like)
+epsilon_rf      = 0               ; Dielectric constant (water-like)
 epsilon_r       = 80
 
 ; Van der Waals

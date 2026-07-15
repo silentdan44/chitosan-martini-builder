@@ -60,11 +60,14 @@ python generate_chain.py --total 100 --gnac 4 --dist custom --pos "0,1,84,85" --
 Pack 10 chains into an 18 nm box with counterions:
 ```bash
 ./pack.sh \
-    --chains chitosan_chain.gro \
-    --nchains 10 \
-    --charge 82 \
-    --box 18.0 18.0 18.0 \
-    --output system
+  --chains chitosan_chain.gro \
+  --nchains 12 \
+  --box 18.0 18.0 18.0 \
+  --nwater 0 \
+  --na 0 \
+  --ncl 0 \
+  --seed 42 \
+  --output system
 ```
 <div align="center">
   <img src="assets/box_b.png" alt="Packed Chitosan System" width="600"/>
@@ -77,10 +80,10 @@ Pack 10 chains into an 18 nm box with counterions:
 The mdp/ directory contains pre-configured GROMACS parameter files (.mdp) for running molecular dynamics simulations of chitosan in implicit solvent.
 
 ```bash
-gmx grompp -f mdp/minim.mdp -c system.gro -p topol.top -o em.tpr
+gmx grompp -f mdp/em_impl.mdp -c system.gro -p topol.top -o em.tpr
 gmx mdrun -v -deffnm em
 
-gmx grompp -f mdp/nvt.mdp -c em.gro -p topol.top -o nvt.tpr
+gmx grompp -f mdp/nvt_impl.mdp -c em.gro -p topol.top -o nvt.tpr
 gmx mdrun -deffnm nvt
 ```
 ### ⚠️ Methodological Note: Implicit vs. Explicit Solvent
@@ -88,7 +91,7 @@ gmx mdrun -deffnm nvt
 It is important to note that **these parameters were originally developed and rigorously validated for explicit solvent (MARTINI water) simulations.** 
 
 In this repository, we adapt these parameters for **implicit solvent** simulations by employing:
-- Reaction-field electrostatics with a high dielectric constant (`epsilon_rf = 80`)
+- Reaction-field electrostatics with a high dielectric constant (`epsilon_r = 80`)
 - Langevin dynamics (`integrator = sd`, `bd-fric = 1.0`) to mimic solvent friction.
 
 While this is a common and practical adaptation in the coarse-grained community to significantly speed up simulations of large multi-chain systems, **this specific implicit-solvent setup remains formally unvalidated by the original authors.** 

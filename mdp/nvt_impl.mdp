@@ -31,7 +31,7 @@ rlist           = 1.1
 ; Electrostatics (Implicit solvent)
 coulombtype     = Reaction-Field
 rcoulomb        = 1.1
-epsilon_rf      = 80
+epsilon_rf      = 0
 epsilon_r       = 80
 
 ; Van der Waals
@@ -40,8 +40,9 @@ rvdw            = 1.1
 
 ; Temperature coupling (Langevin thermostat)
 tcoupl          = no
-bd-fric         = 1.0             ; Friction coefficient (ps^-1)
-ref_t           = 300
+tau-t           = 2.0             ; Friction coefficient (ps^-1)
+ref-t           = 300
+tc-grps         = System
 
 ; Pressure coupling
 pcoupl          = no
